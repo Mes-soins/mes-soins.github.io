@@ -173,3 +173,5 @@ details.past .appt { opacity: .7; }
   .banner { background: #3b3210; border-color: #8a7020; }
   .progress .bar { background: #2b3a37; }
 }
+
+.small { font-size: .8rem; margin-top: 8px; }

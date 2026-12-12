@@ -230,9 +230,12 @@
     let notifHtml;
     if (st === "granted") notifHtml = `<p class="ok">${esc(t("notifOn"))}</p><button class="btn" data-act="test-notif">${esc(t("testNotif"))}</button>`;
     else if (st === "denied") notifHtml = `<p class="warn">${esc(t("notifDenied"))}</p>`;
-    else if (st === "needInstall") notifHtml = `<p class="warn">${esc(t("notifNeedInstall"))}</p>`;
+    else if (st === "needInstall") notifHtml = `<p class="warn">${esc(t("notifNeedInstall"))}</p><p class="warn">${esc(t("notifIOS26"))}</p>`;
     else if (st === "unsupported") notifHtml = `<p class="warn">${esc(t("notifUnsupported"))}</p>`;
-    else notifHtml = `<button class="btn primary" data-act="enable-notif">${esc(t("notifEnable"))}</button>`;
+    else notifHtml = `<button class="btn primary block" data-act="enable-notif">${esc(t("notifEnable"))}</button>`;
+    if (st !== "granted") notifHtml += `<button class="btn block" data-act="test-notif">${esc(t("testNotif"))}</button>`;
+    const iosV = (navigator.userAgent.match(/OS (\d+)_(\d+)/) || []).slice(1).join(".");
+    notifHtml += `<p class="muted small">${esc(isStandalone() ? t("modeApp") : t("modeBrowser"))}${iosV ? " · iOS " + esc(iosV) : ""} · ${esc(String(st))}</p>`;
 
     return `
       <section class="card">
@@ -280,7 +283,9 @@
       case "add-appt": openApptForm(); break;
       case "edit-appt": openApptForm(state.appts.find((a) => a.id === el.dataset.id)); break;
       case "lang": state.settings.lang = el.dataset.lang; save(); applyLang(); render(); break;
-      case "enable-notif": await enableNotifications(); render(); break;
+      case "enable-notif":
+        if (!("Notification" in window)) { alert(t("notifNeedInstall")); break; }
+        await enableNotifications(); render(); break;
       case "test-notif": notify(t("appTitle"), t("notifOn"), "test"); break;
       case "ics-meds": exportIcs("meds"); break;
       case "ics-appts": exportIcs("appts"); break;
@@ -622,19 +627,28 @@
     const { text, count } = buildIcs(kind);
     if (!count) { alert(t("nothingToExport")); return; }
     const name = kind === "meds" ? "medicaments.ics" : "rendez-vous.ics";
-    const dataUrl = "data:text/calendar;charset=utf-8," + encodeURIComponent(text);
     const file = new File([text], name, { type: "text/calendar" });
-    const canShare = navigator.canShare && navigator.canShare({ files: [file] });
+    const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+    const standalone = isStandalone();
+    const title = t(kind === "meds" ? "exportMeds" : "exportAppts");
     openModal(`
       <div class="form">
-        <h2>📆 ${esc(t(kind === "meds" ? "exportMeds" : "exportAppts"))}</h2>
-        <a class="btn primary block" href="${dataUrl}" download="${name}">${esc(t(kind === "meds" ? "exportMeds" : "exportAppts"))}</a>
-        ${canShare ? `<button type="button" class="btn block" data-share>${esc(t("shareFile"))}</button>` : ""}
+        <h2>📆 ${esc(title)}</h2>
+        ${standalone ? "" : `<button type="button" class="btn primary block" data-open>${esc(t("icsOpen"))}</button>`}
+        ${canShare ? `<button type="button" class="btn ${standalone ? "primary " : ""}block" data-share>${esc(t("icsShare"))}</button>
+          <p class="muted">${esc(t("icsShareHelp"))}</p>` : ""}
+        ${!canShare && standalone ? `<p class="warn">${esc(t("icsNoShare"))}</p>` : ""}
         <div class="actions"><button type="button" class="btn ghost" data-close>${esc(t("close"))}</button></div>
       </div>`);
     $("[data-close]", modal).addEventListener("click", closeModal);
+    const op = $("[data-open]", modal);
+    if (op) op.addEventListener("click", () => {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/calendar;charset=utf-8" }));
+      window.location.href = url; // Safari affiche « Ajouter tout au calendrier »
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    });
     const sh = $("[data-share]", modal);
-    if (sh) sh.addEventListener("click", () => navigator.share({ files: [file] }).catch(() => {}));
+    if (sh) sh.addEventListener("click", () => navigator.share({ files: [file], title: name }).catch(() => {}));
   }
 
   // ---------- Sauvegarde ----------

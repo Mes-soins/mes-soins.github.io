@@ -97,7 +97,14 @@ const I18N = {
     until: "jusqu'au {date}",
     from: "à partir du {date}",
     installHint: "Astuce : pour l'installer, touchez Partager ⬆️ puis « Sur l'écran d'accueil ».",
-    privacy: "Aucune donnée n'est envoyée sur internet."
+    privacy: "Aucune donnée n'est envoyée sur internet.",
+    icsOpen: "Ouvrir dans le Calendrier",
+    icsShare: "Envoyer vers le Calendrier",
+    icsShareHelp: "Dans le menu qui s'ouvre, choisissez « Calendrier » s'il apparaît. Sinon choisissez « Mail », envoyez-le à vous-même, puis touchez la pièce jointe dans le mail et « Tout ajouter ».",
+    icsNoShare: "Ce téléphone ne permet pas l'envoi depuis l'application.",
+    modeApp: "Ouverte comme application",
+    modeBrowser: "Ouverte dans le navigateur",
+    notifIOS26: "Si vous l'avez déjà ajoutée : supprimez l'icône, puis recommencez « Sur l'écran d'accueil » en laissant activé « Ouvrir comme app web »."
   },
   ar: {
     appTitle: "علاجي",
@@ -196,6 +203,13 @@ const I18N = {
     until: "حتى {date}",
     from: "ابتداءً من {date}",
     installHint: "نصيحة: لتثبيته، اضغطي على زر المشاركة ⬆️ ثم «إضافة إلى الشاشة الرئيسية».",
-    privacy: "لا تُرسل أي بيانات عبر الإنترنت."
+    privacy: "لا تُرسل أي بيانات عبر الإنترنت.",
+    icsOpen: "فتح في التقويم",
+    icsShare: "إرسال إلى التقويم",
+    icsShareHelp: "في القائمة التي تظهر، اختاري «التقويم» إن ظهر. وإلا اختاري «البريد» وأرسليه لنفسك، ثم اضغطي على المرفق في الرسالة و«إضافة الكل».",
+    icsNoShare: "هذا الهاتف لا يسمح بالإرسال من التطبيق.",
+    modeApp: "مفتوح كتطبيق",
+    modeBrowser: "مفتوح في المتصفح",
+    notifIOS26: "إذا كنتِ قد أضفتِه من قبل: احذفي الأيقونة، ثم أعيدي «إضافة إلى الشاشة الرئيسية» مع إبقاء «فتح كتطبيق ويب» مفعّلًا."
   }
 };
