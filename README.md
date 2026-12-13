@@ -7,7 +7,8 @@ Petite application web (PWA) pour suivre les médicaments et les rendez-vous mé
 - Scan du nom du médicament avec l'appareil photo (lecture de texte avec Tesseract.js).
 - Rendez-vous : médecin, spécialité, adresse (itinéraire), téléphone (appel direct), date et heure.
 - Export vers le Calendrier de l'iPhone (alertes 10 et 5 minutes avant) pour des rappels fiables même téléphone verrouillé.
-- Sauvegarde / restauration dans un fichier.
+- Dossiers par médecin : coordonnées, rendez-vous de suivi, ordonnances et analyses scannées (photos gardées sur le téléphone), lecture des médicaments de l'ordonnance pour les ajouter avec leurs horaires.
+- Sauvegarde / restauration dans un fichier (documents scannés inclus).
 
 Toutes les données restent sur le téléphone (stockage local du navigateur). Rien n'est envoyé sur internet,
 sauf le téléchargement du module de lecture de texte la première fois qu'on scanne une boîte.

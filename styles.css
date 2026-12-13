@@ -48,13 +48,13 @@ body {
 
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 5;
-  display: grid; grid-template-columns: repeat(4, 1fr);
+  display: grid; grid-template-columns: repeat(5, 1fr);
   background: #fff; border-top: 1px solid var(--border);
   padding-bottom: env(safe-area-inset-bottom);
 }
 .tab {
   background: none; border: 0; padding: 8px 2px 10px; color: var(--muted);
-  display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .72rem; font-weight: 600;
+  display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .64rem; font-weight: 600; min-width: 0;
 }
 .tab .ico { font-size: 1.5rem; filter: grayscale(.6); }
 .tab.active { color: var(--primary); }
@@ -148,7 +148,7 @@ details.past .appt { opacity: .7; }
 .field > span { display: block; font-weight: 600; margin-bottom: 4px; font-size: .92rem; }
 .field.inline { display: flex; align-items: center; gap: 12px; }
 .field.inline > span { min-width: 90px; margin: 0; }
-.field input, .field textarea {
+.field input, .field textarea, .field select {
   width: 100%; font: inherit; font-size: 1.05rem; padding: 12px; border-radius: 12px;
   border: 1px solid var(--border); background: #fff; color: var(--text);
   -webkit-appearance: none; appearance: none; min-height: 50px;
@@ -175,3 +175,33 @@ details.past .appt { opacity: .7; }
 }
 
 .small { font-size: .8rem; margin-top: 8px; }
+
+/* Dossiers médecins */
+.intro { color: var(--muted); margin: 4px 4px 12px; }
+.pad { padding: 0 4px 8px; margin: 0; }
+.folder { display: flex; align-items: center; gap: 12px; cursor: pointer; }
+.folder-icon { font-size: 2rem; }
+.folder-body { flex: 1; min-width: 0; }
+.small-info { font-size: .88rem; color: var(--muted); margin-top: 2px; }
+.small-info::first-letter { text-transform: uppercase; }
+.chev { font-size: 1.8rem; color: var(--muted); }
+[dir="rtl"] .chev { transform: scaleX(-1); }
+.back-btn { background: none; border: 0; color: var(--primary); font-size: 1rem; font-weight: 700; padding: 6px 2px 10px; }
+.doctor-head { border-inline-start: 6px solid var(--primary); cursor: pointer; }
+.doctor-head > div { margin-bottom: 4px; }
+.card-title.big { font-size: 1.3rem; }
+.phone { text-align: start; }
+[dir="rtl"] .phone { text-align: right; }
+.med-line { cursor: pointer; padding: 10px 14px; }
+.grid2 > .btn { width: 100%; margin-bottom: 10px; font-size: .92rem; }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; margin-bottom: 8px; }
+.thumbs > p { grid-column: 1 / -1; }
+.thumb { display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; border: 1px solid var(--border); background: var(--card); color: var(--text); text-align: start; font: inherit; }
+.thumb img { width: 100%; aspect-ratio: 3 / 4; object-fit: cover; border-radius: 10px; background: #e8eeec; }
+.thumb span { font-weight: 700; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.thumb small { color: var(--muted); font-size: .78rem; }
+.preview { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; align-items: center; }
+.preview img { width: 72px; height: 96px; object-fit: cover; border-radius: 8px; border: 1px solid var(--border); }
+.preview p { margin: 0; }
+.viewer .pages img { width: 100%; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--border); }
+#rx-result { margin: 4px 0 12px; }

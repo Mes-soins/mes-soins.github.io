@@ -10,6 +10,7 @@
   const defaultState = () => ({
     meds: [],
     appts: [],
+    doctors: [],    // dossiers médecins
     taken: {},      // "YYYY-MM-DD|medId|HH:MM" -> ISO date de validation
     notified: {},   // clés de rappels déjà envoyés
     settings: { lang: "fr" }
@@ -20,10 +21,31 @@
     try {
       const raw = localStorage.getItem(STORE_KEY);
       if (!raw) return defaultState();
-      return Object.assign(defaultState(), JSON.parse(raw));
+      return migrate(Object.assign(defaultState(), JSON.parse(raw)));
     } catch (e) {
       return defaultState();
     }
+  }
+  // Relie les anciens rendez-vous à un dossier médecin
+  function migrate(st) {
+    for (const a of st.appts) {
+      if (a.doctorId && st.doctors.some((d) => d.id === a.doctorId)) continue;
+      a.doctorId = findOrCreateDoctor(st, a).id;
+    }
+    return st;
+  }
+  function normName(s) { return String(s || "").toLowerCase().replace(/^(dr\.?|docteur|dre?)\s+/i, "").replace(/\s+/g, " ").trim(); }
+  function findOrCreateDoctor(st, info) {
+    const key = normName(info.doctor || info.name);
+    let d = st.doctors.find((x) => normName(x.name) === key);
+    if (!d) {
+      d = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 7), name: String(info.doctor || info.name || "").trim(), specialty: info.specialty || "", address: info.address || "", phone: info.phone || "", notes: "" };
+      st.doctors.push(d);
+    } else {
+      // complète les coordonnées manquantes
+      for (const k of ["specialty", "address", "phone"]) if (!d[k] && info[k]) d[k] = info[k];
+    }
+    return d;
   }
   function save() {
     localStorage.setItem(STORE_KEY, JSON.stringify(state));
@@ -91,21 +113,30 @@
   // ---------- Navigation ----------
   let tab = "today";
   let viewDate = ymd(new Date());
+  let currentDoctorId = null;
   $("#tabbar").addEventListener("click", (e) => {
     const btn = e.target.closest("[data-tab]");
     if (!btn) return;
     tab = btn.dataset.tab;
     if (tab === "today") viewDate = ymd(new Date());
+    if (tab === "docs") currentDoctorId = null;
     document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b === btn));
     render();
     window.scrollTo(0, 0);
   });
+
+  function goToDoctor(id) {
+    tab = "docs"; currentDoctorId = id;
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === "docs"));
+    render(); window.scrollTo(0, 0);
+  }
 
   function render() {
     const v = $("#view");
     if (tab === "today") v.innerHTML = renderToday();
     else if (tab === "meds") v.innerHTML = renderMeds();
     else if (tab === "appts") v.innerHTML = renderAppts();
+    else if (tab === "docs") { v.innerHTML = currentDoctorId ? renderDoctor(currentDoctorId) : renderDoctors(); if (currentDoctorId) fillThumbs(currentDoctorId); }
     else v.innerHTML = renderSettings();
   }
 
@@ -181,6 +212,7 @@
         <div class="row">
           ${tel ? `<a class="btn small" href="tel:${esc(tel)}" data-stop>${esc(t("call"))}</a>` : ""}
           ${a.address ? `<a class="btn small" href="https://maps.apple.com/?q=${encodeURIComponent(a.address)}" target="_blank" rel="noopener" data-stop>${esc(t("map"))}</a>` : ""}
+          ${a.doctorId && tab !== "docs" ? `<button class="btn small" data-act="open-doctor" data-id="${esc(a.doctorId)}">🗂️ ${esc(t("folder"))}</button>` : ""}
         </div>
       </article>`;
   }
@@ -198,6 +230,7 @@
           <div class="card-title" dir="auto">💊 ${esc(m.name)}</div>
           ${m.dose ? `<div class="muted">${esc(m.dose)}</div>` : ""}
           <div>${esc(parts.join(", "))}</div>
+          ${doctorName(m.doctorId) ? `<div class="muted" dir="auto">🩺 ${esc(doctorName(m.doctorId))}</div>` : ""}
         </article>`;
     }).join("");
     return html;
@@ -278,9 +311,15 @@
       case "day": viewDate = addDays(viewDate, Number(el.dataset.n)); render(); break;
       case "take": state.taken[el.dataset.key] = new Date().toISOString(); save(); render(); break;
       case "untake": delete state.taken[el.dataset.key]; save(); render(); break;
-      case "add-med": openMedForm(); break;
+      case "add-med": openMedForm(null, el.dataset.doctor ? { doctorId: el.dataset.doctor } : null); break;
+      case "open-doctor": goToDoctor(el.dataset.id); break;
+      case "doctors-back": currentDoctorId = null; render(); window.scrollTo(0, 0); break;
+      case "add-doctor": openDoctorForm(); break;
+      case "edit-doctor": openDoctorForm(state.doctors.find((d) => d.id === el.dataset.id)); break;
+      case "add-doc": openDocForm(el.dataset.id, el.dataset.type); break;
+      case "view-doc": openDocViewer(el.dataset.id); break;
       case "edit-med": openMedForm(state.meds.find((m) => m.id === el.dataset.id)); break;
-      case "add-appt": openApptForm(); break;
+      case "add-appt": openApptForm(null, el.dataset.doctor); break;
       case "edit-appt": openApptForm(state.appts.find((a) => a.id === el.dataset.id)); break;
       case "lang": state.settings.lang = el.dataset.lang; save(); applyLang(); render(); break;
       case "enable-notif":
@@ -308,8 +347,15 @@
   }
 
   // Formulaire médicament
-  function openMedForm(med) {
-    const m = med || { name: "", dose: "", times: ["08:00"], start: ymd(new Date()), end: "", notes: "" };
+  function doctorOptions(selected, withNew) {
+    const docs = state.doctors.slice().sort((a, b) => a.name.localeCompare(b.name));
+    return `<option value="">${esc(withNew ? t("newDoctor") : "—")}</option>` +
+      docs.map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? "selected" : ""}>${esc(d.name)}${d.specialty ? " · " + esc(d.specialty) : ""}</option>`).join("");
+  }
+  const doctorName = (id) => { const d = state.doctors.find((x) => x.id === id); return d ? d.name : ""; };
+
+  function openMedForm(med, prefill) {
+    const m = Object.assign({ name: "", dose: "", times: ["08:00"], start: ymd(new Date()), end: "", notes: "", doctorId: "" }, med || prefill || {});
     const defaults = { 1: ["08:00"], 2: ["08:00", "20:00"], 3: ["08:00", "13:00", "20:00"] };
     let count = m.times.length;
     const timeInputs = (n, current) => Array.from({ length: n }, (_, i) => `
@@ -333,6 +379,7 @@
           <label class="field"><span>${esc(t("startDate"))}</span><input type="date" name="start" value="${esc(m.start)}"></label>
           <label class="field"><span>${esc(t("endDate"))}</span><input type="date" name="end" value="${esc(m.end)}"></label>
         </div>
+        ${state.doctors.length ? `<label class="field"><span>${esc(t("prescribedBy"))}</span><select name="doctorId">${doctorOptions(m.doctorId, false)}</select></label>` : ""}
         <label class="field"><span>${esc(t("notes"))}</span><textarea name="notes" rows="2">${esc(m.notes)}</textarea></label>
         <div class="actions">
           ${med ? `<button type="button" class="btn danger" data-del>${esc(t("delete"))}</button>` : ""}
@@ -368,7 +415,8 @@
         id: med ? med.id : uid(),
         name, dose: String(fd.get("dose") || "").trim(), times,
         start: fd.get("start") || ymd(new Date()), end: fd.get("end") || "",
-        notes: String(fd.get("notes") || "").trim()
+        notes: String(fd.get("notes") || "").trim(),
+        doctorId: fd.get("doctorId") || ""
       };
       if (med) state.meds = state.meds.map((x) => (x.id === med.id ? data : x)); else state.meds.push(data);
       save(); closeModal(); render();
@@ -376,12 +424,14 @@
   }
 
   // Formulaire rendez-vous
-  function openApptForm(appt) {
+  function openApptForm(appt, doctorId) {
     const tomorrow = addDays(ymd(new Date()), 1);
-    const a = appt || { doctor: "", specialty: "", address: "", phone: "", datetime: `${tomorrow}T09:00`, notes: "" };
+    const pre = state.doctors.find((d) => d.id === doctorId);
+    const a = appt || { doctor: pre ? pre.name : "", specialty: pre ? pre.specialty : "", address: pre ? pre.address : "", phone: pre ? pre.phone : "", datetime: `${tomorrow}T09:00`, notes: "", doctorId: pre ? pre.id : "" };
     openModal(`
       <form method="dialog" class="form" id="appt-form">
         <h2>${esc(appt ? t("editAppt") : t("addAppt"))}</h2>
+        ${state.doctors.length ? `<label class="field"><span>${esc(t("chooseDoctor"))}</span><select name="doctorId">${doctorOptions(a.doctorId, true)}</select></label>` : ""}
         <label class="field"><span>${esc(t("doctor"))}</span><input name="doctor" value="${esc(a.doctor)}" required></label>
         <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(a.specialty)}"></label>
         <div class="grid2">
@@ -399,6 +449,11 @@
       </form>`);
     const form = $("#appt-form");
     $("[data-close]", form).addEventListener("click", closeModal);
+    const sel = form.elements.doctorId;
+    if (sel) sel.addEventListener("change", () => {
+      const d = state.doctors.find((x) => x.id === sel.value);
+      for (const [f, k] of [["doctor", "name"], ["specialty", "specialty"], ["address", "address"], ["phone", "phone"]]) form.elements[f].value = d ? d[k] || "" : "";
+    });
     const del = $("[data-del]", form);
     if (del) del.addEventListener("click", () => {
       if (!confirm(t("confirmDelete", { name: a.doctor }))) return;
@@ -416,9 +471,364 @@
         address: String(fd.get("address") || "").trim(), phone: String(fd.get("phone") || "").trim(),
         datetime: `${fd.get("date")}T${fd.get("time")}`, notes: String(fd.get("notes") || "").trim()
       };
+      let d = state.doctors.find((x) => x.id === fd.get("doctorId"));
+      if (d && normName(d.name) !== normName(doctor)) d = null; // nom modifié : autre médecin
+      if (d) { for (const k of ["specialty", "address", "phone"]) if (data[k]) d[k] = data[k]; }
+      else d = findOrCreateDoctor(state, data);
+      data.doctorId = d.id;
       if (appt) state.appts = state.appts.map((x) => (x.id === appt.id ? data : x)); else state.appts.push(data);
       save(); closeModal(); render();
     });
+  }
+
+  // ---------- Suivi médical : dossiers par médecin ----------
+  const DOC_TYPES = ["prescription", "analysis", "other"];
+  const DOC_ICON = { prescription: "📝", analysis: "🧪", other: "📄" };
+
+  // Stockage des documents (photos) dans IndexedDB, sur l'appareil uniquement
+  let dbPromise = null;
+  function db() {
+    if (!dbPromise) {
+      dbPromise = new Promise((resolve, reject) => {
+        const req = indexedDB.open("mes-soins-docs", 1);
+        req.onupgradeneeded = () => {
+          const store = req.result.createObjectStore("docs", { keyPath: "id" });
+          store.createIndex("doctorId", "doctorId");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => { dbPromise = null; reject(req.error); };
+      });
+    }
+    return dbPromise;
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((resolve, reject) => {
+      const tr = d.transaction("docs", mode);
+      const store = tr.objectStore("docs");
+      let result;
+      const r = fn(store);
+      if (r) r.onsuccess = () => (result = r.result);
+      tr.oncomplete = () => resolve(result);
+      tr.onerror = () => reject(tr.error);
+      tr.onabort = () => reject(tr.error);
+    });
+  }
+  const docsPut = (doc) => tx("readwrite", (s) => s.put(doc));
+  const docsGet = (id) => tx("readonly", (s) => s.get(id));
+  const docsDelete = (id) => tx("readwrite", (s) => s.delete(id));
+  const docsClear = () => tx("readwrite", (s) => s.clear());
+  const docsAll = () => tx("readonly", (s) => s.getAll());
+  const docsForDoctor = (doctorId) => tx("readonly", (s) => s.index("doctorId").getAll(doctorId));
+
+  const blobToDataUrl = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+  const dataUrlToBlob = async (u) => (await fetch(u)).blob();
+  async function docToJson(d) {
+    return Object.assign({}, d, { pages: await Promise.all(d.pages.map(blobToDataUrl)), thumb: d.thumb ? await blobToDataUrl(d.thumb) : null });
+  }
+  async function docFromJson(j) {
+    return Object.assign({}, j, { pages: await Promise.all((j.pages || []).map(dataUrlToBlob)), thumb: j.thumb ? await dataUrlToBlob(j.thumb) : null });
+  }
+
+  // Réduit une photo (JPEG) pour ne pas remplir le téléphone
+  function compressImage(file, max, quality) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement("canvas");
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        const ctx = c.getContext("2d");
+        ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        c.toBlob((b) => (b ? resolve(b) : reject(new Error("toBlob"))), "image/jpeg", quality);
+      };
+      img.onerror = (e) => { URL.revokeObjectURL(url); reject(e); };
+      img.src = url;
+    });
+  }
+
+  function doctorStats(id) {
+    const now = new Date();
+    const appts = state.appts.filter((a) => a.doctorId === id).sort((a, b) => a.datetime.localeCompare(b.datetime));
+    return {
+      appts,
+      next: appts.find((a) => new Date(a.datetime) >= now),
+      last: appts.filter((a) => new Date(a.datetime) < now).pop(),
+      meds: state.meds.filter((m) => m.doctorId === id)
+    };
+  }
+
+  function renderDoctors() {
+    let html = `<p class="intro">${esc(t("foldersIntro"))}</p>
+      <button class="btn primary block" data-act="add-doctor">＋ ${esc(t("addDoctor"))}</button>`;
+    if (!state.doctors.length) return html + `<p class="empty">${esc(t("noDoctors"))}</p>`;
+    html += state.doctors.slice().sort((a, b) => a.name.localeCompare(b.name)).map((d) => {
+      const st = doctorStats(d.id);
+      return `
+        <article class="card folder" data-act="open-doctor" data-id="${esc(d.id)}">
+          <div class="folder-icon">🗂️</div>
+          <div class="folder-body">
+            <div class="card-title" dir="auto">${esc(d.name)}</div>
+            ${d.specialty ? `<div class="muted" dir="auto">${esc(d.specialty)}</div>` : ""}
+            <div class="small-info">${st.next ? `📅 ${esc(fmtDateTime(new Date(st.next.datetime)))}` : esc(t("noNextAppt"))}</div>
+            ${st.meds.length ? `<div class="small-info">💊 ${esc(t("medsCount", { n: st.meds.length }))}</div>` : ""}
+          </div>
+          <div class="chev">›</div>
+        </article>`;
+    }).join("");
+    return html;
+  }
+
+  function renderDoctor(id) {
+    const d = state.doctors.find((x) => x.id === id);
+    if (!d) { currentDoctorId = null; return renderDoctors(); }
+    const st = doctorStats(id);
+    const tel = (d.phone || "").replace(/[^\d+]/g, "");
+    const now = new Date();
+    const upcoming = st.appts.filter((a) => new Date(a.datetime) >= now);
+    const past = st.appts.filter((a) => new Date(a.datetime) < now).reverse();
+    return `
+      <button class="back-btn" data-act="doctors-back">${state.settings.lang === "ar" ? "›" : "‹"} ${esc(t("allFolders"))}</button>
+      <section class="card doctor-head" data-act="edit-doctor" data-id="${esc(d.id)}">
+        <div class="card-title big" dir="auto">🩺 ${esc(d.name)}</div>
+        ${d.specialty ? `<div class="muted" dir="auto">${esc(d.specialty)}</div>` : ""}
+        ${d.address ? `<div dir="auto">📍 ${esc(d.address)}</div>` : ""}
+        ${d.phone ? `<div dir="ltr" class="phone">📞 ${esc(d.phone)}</div>` : ""}
+        ${d.notes ? `<div class="muted" dir="auto">${esc(d.notes)}</div>` : ""}
+        <div class="row">
+          ${tel ? `<a class="btn small" href="tel:${esc(tel)}" data-stop>${esc(t("call"))}</a>` : ""}
+          ${d.address ? `<a class="btn small" href="https://maps.apple.com/?q=${encodeURIComponent(d.address)}" target="_blank" rel="noopener" data-stop>${esc(t("map"))}</a>` : ""}
+          <span class="btn small ghost">✏️ ${esc(t("edit"))}</span>
+        </div>
+      </section>
+
+      <h2 class="section">📅 ${esc(t("followUp"))}</h2>
+      ${upcoming.length ? upcoming.map(apptCard).join("") : `<p class="muted pad">${esc(t("noNextAppt"))}</p>`}
+      <button class="btn block" data-act="add-appt" data-doctor="${esc(d.id)}">＋ ${esc(t("addAppt"))}</button>
+      ${past.length ? `<details class="past"><summary>${esc(t("past"))} (${past.length})</summary>${past.map(apptCard).join("")}</details>` : ""}
+
+      <h2 class="section">📝 ${esc(t("prescriptionTitle"))}</h2>
+      ${st.meds.length ? st.meds.map((m) => `
+        <article class="card med-line" data-act="edit-med" data-id="${esc(m.id)}">
+          <div class="card-title" dir="auto">💊 ${esc(m.name)}</div>
+          <div class="muted">${m.dose ? esc(m.dose) + " · " : ""}${esc(m.times.join(" · "))}</div>
+        </article>`).join("") : `<p class="muted pad">${esc(t("noPrescribedMeds"))}</p>`}
+      <div class="grid2">
+        <button class="btn" data-act="add-doc" data-id="${esc(d.id)}" data-type="prescription">📷 ${esc(t("scanPrescription"))}</button>
+        <button class="btn" data-act="add-med" data-doctor="${esc(d.id)}">＋ ${esc(t("addMed"))}</button>
+      </div>
+      <div class="thumbs" data-thumbs="prescription"></div>
+
+      <h2 class="section">🧪 ${esc(t("analysesTitle"))}</h2>
+      <button class="btn block" data-act="add-doc" data-id="${esc(d.id)}" data-type="analysis">📷 ${esc(t("scanAnalysis"))}</button>
+      <div class="thumbs" data-thumbs="analysis"></div>
+
+      <h2 class="section">📄 ${esc(t("otherDocs"))}</h2>
+      <button class="btn block" data-act="add-doc" data-id="${esc(d.id)}" data-type="other">📷 ${esc(t("addDocument"))}</button>
+      <div class="thumbs" data-thumbs="other"></div>
+    `;
+  }
+
+  const thumbUrls = [];
+  async function fillThumbs(doctorId) {
+    while (thumbUrls.length) URL.revokeObjectURL(thumbUrls.pop());
+    let docs = [];
+    try { docs = await docsForDoctor(doctorId); } catch (e) { console.error(e); return; }
+    if (tab !== "docs" || currentDoctorId !== doctorId) return;
+    docs.sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.createdAt - a.createdAt);
+    for (const type of DOC_TYPES) {
+      const box = document.querySelector(`[data-thumbs="${type}"]`);
+      if (!box) continue;
+      const list = docs.filter((x) => x.type === type);
+      box.innerHTML = list.length ? list.map((x) => {
+        const url = URL.createObjectURL(x.thumb || x.pages[0]);
+        thumbUrls.push(url);
+        return `<button class="thumb" data-act="view-doc" data-id="${esc(x.id)}">
+          <img src="${url}" alt="">
+          <span dir="auto">${esc(x.title || t("docType_" + x.type))}</span>
+          <small>${esc(x.date ? fmtDate(x.date, { day: "numeric", month: "short", year: "numeric" }) : "")}${x.pages.length > 1 ? " · " + esc(t("pagesCount", { n: x.pages.length })) : ""}</small>
+        </button>`;
+      }).join("") : `<p class="muted pad">${esc(t("noDocs"))}</p>`;
+    }
+  }
+
+  function openDoctorForm(doc) {
+    const d = doc || { name: "", specialty: "", address: "", phone: "", notes: "" };
+    openModal(`
+      <form method="dialog" class="form" id="doctor-form">
+        <h2>${esc(doc ? t("editDoctor") : t("addDoctor"))}</h2>
+        <label class="field"><span>${esc(t("doctor"))}</span><input name="name" value="${esc(d.name)}" required></label>
+        <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(d.specialty)}"></label>
+        <label class="field"><span>${esc(t("address"))}</span><textarea name="address" rows="2">${esc(d.address)}</textarea></label>
+        <label class="field"><span>${esc(t("phone"))}</span><input type="tel" name="phone" value="${esc(d.phone)}" dir="ltr"></label>
+        <label class="field"><span>${esc(t("notes"))}</span><textarea name="notes" rows="2">${esc(d.notes)}</textarea></label>
+        <div class="actions">
+          ${doc ? `<button type="button" class="btn danger" data-del>${esc(t("delete"))}</button>` : ""}
+          <button type="button" class="btn ghost" data-close>${esc(t("cancel"))}</button>
+          <button type="submit" class="btn primary">${esc(t("save"))}</button>
+        </div>
+      </form>`);
+    const form = $("#doctor-form");
+    $("[data-close]", form).addEventListener("click", closeModal);
+    const del = $("[data-del]", form);
+    if (del) del.addEventListener("click", async () => {
+      if (!confirm(t("confirmDeleteDoctor", { name: d.name }))) return;
+      try { for (const x of await docsForDoctor(d.id)) await docsDelete(x.id); } catch (e) { console.error(e); }
+      state.doctors = state.doctors.filter((x) => x.id !== d.id);
+      state.appts.forEach((a) => { if (a.doctorId === d.id) a.doctorId = ""; });
+      state.meds.forEach((m) => { if (m.doctorId === d.id) m.doctorId = ""; });
+      currentDoctorId = null;
+      save(); closeModal(); render();
+    });
+    form.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const fd = new FormData(form);
+      const name = String(fd.get("name") || "").trim();
+      if (!name) { alert(t("required", { field: t("doctor") })); return; }
+      const data = { id: doc ? doc.id : uid(), name };
+      for (const k of ["specialty", "address", "phone", "notes"]) data[k] = String(fd.get(k) || "").trim();
+      if (doc) {
+        state.doctors = state.doctors.map((x) => (x.id === doc.id ? data : x));
+        // garde les rendez-vous à jour
+        state.appts.forEach((a) => { if (a.doctorId === doc.id) Object.assign(a, { doctor: data.name, specialty: data.specialty, address: data.address, phone: data.phone }); });
+      } else state.doctors.push(data);
+      save(); closeModal();
+      if (!doc) goToDoctor(data.id); else render();
+    });
+  }
+
+  function openDocForm(doctorId, type) {
+    openModal(`
+      <form method="dialog" class="form" id="doc-form">
+        <h2>${DOC_ICON[type] || "📄"} ${esc(t("newDoc_" + type))}</h2>
+        <p class="muted">${esc(t("docPhotoHelp"))}</p>
+        <label class="btn primary block file-btn">📷 ${esc(t("choosePhotos"))}
+          <input type="file" name="photos" accept="image/*" multiple hidden></label>
+        <div class="preview" id="doc-preview"></div>
+        <label class="field"><span>${esc(t("docTitle"))}</span><input name="title" placeholder="${esc(t("docType_" + type))}" dir="auto"></label>
+        <label class="field"><span>${esc(t("date"))}</span><input type="date" name="date" value="${ymd(new Date())}"></label>
+        <div class="actions">
+          <button type="button" class="btn ghost" data-close>${esc(t("cancel"))}</button>
+          <button type="submit" class="btn primary">${esc(t("save"))}</button>
+        </div>
+      </form>`);
+    const form = $("#doc-form");
+    let files = [];
+    $("[data-close]", form).addEventListener("click", closeModal);
+    form.elements.photos.addEventListener("change", (e) => {
+      files = files.concat([...e.target.files]);
+      e.target.value = "";
+      $("#doc-preview").innerHTML = files.map((f) => `<img src="${URL.createObjectURL(f)}" alt="">`).join("") +
+        `<p class="muted">${esc(t("pagesCount", { n: files.length }))}</p>`;
+    });
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      if (!files.length) { alert(t("needPhoto")); return; }
+      const btn = $("button[type=submit]", form);
+      btn.disabled = true; btn.textContent = "⏳";
+      try {
+        const pages = [];
+        for (const f of files) pages.push(await compressImage(f, 2000, 0.82));
+        const thumb = await compressImage(files[0], 360, 0.7);
+        const fd = new FormData(form);
+        const doc = { id: uid(), doctorId, type, title: String(fd.get("title") || "").trim(), date: fd.get("date") || ymd(new Date()), pages, thumb, createdAt: Date.now() };
+        await docsPut(doc);
+        closeModal(); render();
+        if (type === "prescription") openDocViewer(doc.id, true);
+      } catch (err) {
+        console.error(err);
+        alert(t("saveDocError"));
+        btn.disabled = false; btn.textContent = t("save");
+      }
+    });
+  }
+
+  async function openDocViewer(id, autoRead) {
+    const doc = await docsGet(id);
+    if (!doc) return;
+    const urls = doc.pages.map((b) => URL.createObjectURL(b));
+    const files = doc.pages.map((b, i) => new File([b], `${(doc.title || t("docType_" + doc.type)).replace(/[^\w\-À-ÿ ]+/g, "")}-${i + 1}.jpg`, { type: "image/jpeg" }));
+    const canShare = !!(navigator.canShare && navigator.canShare({ files }));
+    openModal(`
+      <div class="form viewer">
+        <h2 dir="auto">${DOC_ICON[doc.type] || "📄"} ${esc(doc.title || t("docType_" + doc.type))}</h2>
+        <p class="muted">${esc(doctorName(doc.doctorId))}${doc.date ? " · " + esc(fmtDate(doc.date, { day: "numeric", month: "long", year: "numeric" })) : ""}</p>
+        ${doc.type === "prescription" ? `<button type="button" class="btn primary block" data-read>🔎 ${esc(t("readPrescription"))}</button><div id="rx-result"></div>` : ""}
+        <div class="pages">${urls.map((u) => `<img src="${u}" alt="">`).join("")}</div>
+        <div class="actions">
+          <button type="button" class="btn danger" data-del>${esc(t("delete"))}</button>
+          ${canShare ? `<button type="button" class="btn" data-share>${esc(t("share"))}</button>` : ""}
+          <button type="button" class="btn ghost" data-close>${esc(t("close"))}</button>
+        </div>
+      </div>`);
+    const cleanup = () => urls.forEach((u) => URL.revokeObjectURL(u));
+    $("[data-close]", modal).addEventListener("click", () => { cleanup(); closeModal(); });
+    $("[data-del]", modal).addEventListener("click", async () => {
+      if (!confirm(t("confirmDeleteDoc"))) return;
+      await docsDelete(doc.id); cleanup(); closeModal(); render();
+    });
+    const sh = $("[data-share]", modal);
+    if (sh) sh.addEventListener("click", () => navigator.share({ files }).catch(() => {}));
+    const rd = $("[data-read]", modal);
+    if (rd) {
+      rd.addEventListener("click", () => readPrescription(doc));
+      if (autoRead) readPrescription(doc);
+    }
+  }
+
+  // Lit l'ordonnance et propose d'ajouter les médicaments trouvés
+  const rxCache = {};
+  async function readPrescription(doc) {
+    const out = $("#rx-result");
+    if (!out) return;
+    out.innerHTML = `<p class="loading">⏳ ${esc(t("readingPrescription"))}</p>`;
+    try {
+      let lines = rxCache[doc.id] || [];
+      if (!rxCache[doc.id]) await loadTesseract();
+      if (!rxCache[doc.id]) for (const page of doc.pages) {
+        const img = await downscale(page, 2000);
+        const { data } = await window.Tesseract.recognize(img, "fra");
+        lines = lines.concat(prescriptionLines(data));
+      }
+      if (!$("#rx-result")) return; // fenêtre fermée
+      const seen = new Set();
+      lines = lines.filter((l) => { const k = l.toLowerCase(); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 14);
+      rxCache[doc.id] = lines;
+      if (!lines.length) { out.innerHTML = `<p class="warn">${esc(t("noText"))}</p>`; return; }
+      out.innerHTML = `<p>${esc(t("pickMedFromRx"))}</p><div class="chips">${lines.map((c) => `<button type="button" class="chip" dir="ltr">${esc(c)}</button>`).join("")}</div>`;
+      out.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
+        const text = b.textContent;
+        const dose = text.match(/\d+[.,]?\d*\s?(mg|g|µg|mcg|ml|ui)\b/i);
+        const name = text.replace(/\s*[-–:,].*$/, "").trim() || text;
+        // horaires devinés : matin / midi / soir, ou « 2x par jour »
+        let times = [];
+        if (/matin/i.test(text)) times.push("08:00");
+        if (/midi/i.test(text)) times.push("13:00");
+        if (/soir|coucher/i.test(text)) times.push("20:00");
+        const n = (text.match(/\b([123])\s?(x|fois)\b/i) || [])[1];
+        if (!times.length && n) times = { 1: ["08:00"], 2: ["08:00", "20:00"], 3: ["08:00", "13:00", "20:00"] }[n];
+        if (!times.length) times = ["08:00"];
+        closeModal();
+        openMedForm(null, { name, dose: dose ? dose[0] : "", times, doctorId: doc.doctorId, notes: text !== name ? text : "" });
+      }));
+    } catch (err) {
+      console.error(err);
+      if ($("#rx-result")) out.innerHTML = `<p class="warn">${esc(t("scanError"))}</p>`;
+    }
+  }
+
+  // Sur une ordonnance, on garde les lignes qui ressemblent à un médicament
+  function prescriptionLines(data) {
+    const skip = /(docteur|\bdr\.?\s|\bdre?\b|m[ée]decin|t[ée]l|fax|e-?mail|@|www|rue|avenue|chemin|route|case postale|\b\d{4}\b\s+[A-ZÀ-Ÿ][a-zà-ÿ]+$|ordonnance|patient|né[e]? le|date|signature|avs|gln|rcc|ean|page)/i;
+    const medLike = /(\d+\s?(mg|g|µg|mcg|ml|ui|%)|cp|comprim|g[ée]l|caps|sachet|sirop|gouttes|amp|inj|cr[èe]me|pommade|spray|patch|fois|matin|soir|midi|\bx\s?\d|\d\s?x\b|\b\d-\d-\d\b)/i;
+    return (data.lines || [])
+      .map((l) => ({ text: l.text.replace(/[|_~*«»"“”®™©]/g, " ").replace(/\s+/g, " ").trim(), conf: l.confidence || 0 }))
+      .filter((l) => l.conf > 45 && l.text.length >= 4 && /[A-Za-zÀ-ÿ]{3,}/.test(l.text) && !skip.test(l.text))
+      .sort((a, b) => (medLike.test(b.text) ? 1 : 0) - (medLike.test(a.text) ? 1 : 0))
+      .map((l) => l.text);
   }
 
   // ---------- Scan (OCR) ----------
@@ -652,8 +1062,10 @@
   }
 
   // ---------- Sauvegarde ----------
-  function exportData() {
-    const blob = new Blob([JSON.stringify({ app: "mes-soins", version: 1, exportedAt: new Date().toISOString(), meds: state.meds, appts: state.appts, taken: state.taken, settings: state.settings }, null, 2)], { type: "application/json" });
+  async function exportData() {
+    let documents = [];
+    try { documents = await Promise.all((await docsAll()).map(docToJson)); } catch (e) { console.error(e); }
+    const blob = new Blob([JSON.stringify({ app: "mes-soins", version: 2, exportedAt: new Date().toISOString(), meds: state.meds, appts: state.appts, doctors: state.doctors, taken: state.taken, settings: state.settings, documents })], { type: "application/json" });
     const name = `mes-soins-sauvegarde-${ymd(new Date())}.json`;
     const file = new File([blob], name, { type: "application/json" });
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -669,7 +1081,12 @@
       const data = JSON.parse(await file.text());
       if (data.app !== "mes-soins" || !Array.isArray(data.meds) || !Array.isArray(data.appts)) throw new Error("format");
       if (!confirm(t("confirmImport"))) return;
-      state = Object.assign(defaultState(), { meds: data.meds, appts: data.appts, taken: data.taken || {}, settings: Object.assign({ lang: "fr" }, data.settings) });
+      state = migrate(Object.assign(defaultState(), { meds: data.meds, appts: data.appts, doctors: data.doctors || [], taken: data.taken || {}, settings: Object.assign({ lang: "fr" }, data.settings) }));
+      if (Array.isArray(data.documents)) {
+        await docsClear();
+        for (const j of data.documents) await docsPut(await docFromJson(j));
+      }
+      currentDoctorId = null;
       save(); applyLang(); render(); alert(t("importDone"));
     } catch (e) {
       alert(t("importError"));
