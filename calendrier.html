@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Ajouter au Calendrier</title>
+  <style>
+    body { font-family: -apple-system, "Geeza Pro", sans-serif; background: #f4f7f6; color: #1c2b2a; margin: 0; padding: 32px 20px; text-align: center; font-size: 19px; }
+    h1 { font-size: 1.3rem; }
+    a.btn { display: block; margin: 18px auto; max-width: 420px; padding: 16px; border-radius: 14px; background: #0f766e; color: #fff; font-weight: 700; text-decoration: none; }
+    a.btn.alt { background: #fff; color: #0f766e; border: 1px solid #0f766e; }
+    p { color: #5b6b69; }
+  </style>
+</head>
+<body>
+  <h1 id="title">📆 Ajouter au Calendrier</h1>
+  <p id="help">Touchez le bouton, puis « Tout ajouter » (ou « Ajouter au calendrier »).</p>
+  <a class="btn" id="open" href="#">Ajouter au Calendrier</a>
+  <a class="btn alt" id="open2" href="#">Essayer une autre méthode</a>
+  <p id="err" hidden>Aucune donnée. Revenez dans l'application et touchez à nouveau le bouton.</p>
+  <script>
+    // Les données arrivent dans la partie « # » de l'adresse : elle n'est jamais envoyée à internet.
+    (function () {
+      var ar = /lang=ar/.test(location.search);
+      if (ar) {
+        document.documentElement.lang = "ar"; document.documentElement.dir = "rtl";
+        document.getElementById("title").textContent = "📆 إضافة إلى التقويم";
+        document.getElementById("help").textContent = "اضغطي على الزر، ثم «إضافة الكل».";
+        document.getElementById("open").textContent = "إضافة إلى التقويم";
+        document.getElementById("open2").textContent = "تجربة طريقة أخرى";
+      }
+      var b64 = location.hash.slice(1);
+      if (!b64) { document.getElementById("err").hidden = false; return; }
+      var text;
+      try {
+        var bin = atob(decodeURIComponent(b64));
+        var bytes = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        text = new TextDecoder().decode(bytes);
+      } catch (e) { document.getElementById("err").hidden = false; return; }
+      // efface les données de l'adresse et de l'historique
+      history.replaceState(null, "", location.pathname + location.search);
+      var blob = new Blob([text], { type: "text/calendar;charset=utf-8" });
+      document.getElementById("open").href = URL.createObjectURL(blob);
+      document.getElementById("open2").href = "data:text/calendar;charset=utf-8," + encodeURIComponent(text);
+    })();
+  </script>
+</body>
+</html>

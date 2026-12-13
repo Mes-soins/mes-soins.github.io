@@ -1048,6 +1048,12 @@
     return { text: lines.map(fold).join("\r\n") + "\r\n", count: n };
   }
 
+  function b64utf8(str) {
+    const bytes = new TextEncoder().encode(str);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
   function exportIcs(kind) {
     const { text, count } = buildIcs(kind);
     if (!count) { alert(t("nothingToExport")); return; }
@@ -1059,8 +1065,9 @@
     openModal(`
       <div class="form">
         <h2>📆 ${esc(title)}</h2>
-        ${standalone ? "" : `<button type="button" class="btn primary block" data-open>${esc(t("icsOpen"))}</button>`}
-        ${canShare ? `<button type="button" class="btn ${standalone ? "primary " : ""}block" data-share>${esc(t("icsShare"))}</button>
+        ${standalone ? `<a class="btn primary block" target="_blank" rel="noopener" href="calendrier.html?lang=${state.settings.lang}#${encodeURIComponent(b64utf8(text))}">${esc(t("icsOpen"))}</a>
+          <p class="muted">${esc(t("icsOpenHelp"))}</p>` : `<button type="button" class="btn primary block" data-open>${esc(t("icsOpen"))}</button>`}
+        ${canShare ? `<button type="button" class="btn block" data-share>${esc(t("icsShare"))}</button>
           <p class="muted">${esc(t("icsShareHelp"))}</p>` : ""}
         ${!canShare && standalone ? `<p class="warn">${esc(t("icsNoShare"))}</p>` : ""}
         <div class="actions"><button type="button" class="btn ghost" data-close>${esc(t("close"))}</button></div>
