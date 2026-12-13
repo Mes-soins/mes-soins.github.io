@@ -205,3 +205,5 @@ details.past .appt { opacity: .7; }
 .preview p { margin: 0; }
 .viewer .pages img { width: 100%; border-radius: 10px; margin-bottom: 10px; border: 1px solid var(--border); }
 #rx-result { margin: 4px 0 12px; }
+.doctor-summary { border-inline-start: 6px solid var(--primary); }
+.doctor-summary > div { margin-bottom: 4px; }

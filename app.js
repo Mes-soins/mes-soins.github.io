@@ -350,7 +350,7 @@
   function doctorOptions(selected, withNew) {
     const docs = state.doctors.slice().sort((a, b) => a.name.localeCompare(b.name));
     return `<option value="">${esc(withNew ? t("newDoctor") : "—")}</option>` +
-      docs.map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? "selected" : ""}>${esc(d.name)}${d.specialty ? " · " + esc(d.specialty) : ""}</option>`).join("");
+      docs.map((d) => `<option value="${esc(d.id)}" ${d.id === selected ? "selected" : ""}>${esc(d.name)}</option>`).join("");
   }
   const doctorName = (id) => { const d = state.doctors.find((x) => x.id === id); return d ? d.name : ""; };
 
@@ -432,14 +432,17 @@
       <form method="dialog" class="form" id="appt-form">
         <h2>${esc(appt ? t("editAppt") : t("addAppt"))}</h2>
         ${state.doctors.length ? `<label class="field"><span>${esc(t("chooseDoctor"))}</span><select name="doctorId">${doctorOptions(a.doctorId, true)}</select></label>` : ""}
-        <label class="field"><span>${esc(t("doctor"))}</span><input name="doctor" value="${esc(a.doctor)}" required></label>
-        <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(a.specialty)}"></label>
+        <div id="doctor-summary" class="card doctor-summary" hidden></div>
+        <div id="doctor-fields">
+          <label class="field"><span>${esc(t("doctor"))}</span><input name="doctor" value="${esc(a.doctor)}"></label>
+          <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(a.specialty)}"></label>
+          <label class="field"><span>${esc(t("address"))}</span><textarea name="address" rows="2">${esc(a.address)}</textarea></label>
+          <label class="field"><span>${esc(t("phone"))}</span><input type="tel" name="phone" value="${esc(a.phone)}" dir="ltr"></label>
+        </div>
         <div class="grid2">
           <label class="field"><span>${esc(t("date"))}</span><input type="date" name="date" value="${esc(a.datetime.slice(0, 10))}" required></label>
           <label class="field"><span>${esc(t("time"))}</span><input type="time" name="time" value="${esc(a.datetime.slice(11, 16))}" required></label>
         </div>
-        <label class="field"><span>${esc(t("address"))}</span><textarea name="address" rows="2">${esc(a.address)}</textarea></label>
-        <label class="field"><span>${esc(t("phone"))}</span><input type="tel" name="phone" value="${esc(a.phone)}" dir="ltr"></label>
         <label class="field"><span>${esc(t("notes"))}</span><textarea name="notes" rows="2">${esc(a.notes)}</textarea></label>
         <div class="actions">
           ${appt ? `<button type="button" class="btn danger" data-del>${esc(t("delete"))}</button>` : ""}
@@ -450,10 +453,20 @@
     const form = $("#appt-form");
     $("[data-close]", form).addEventListener("click", closeModal);
     const sel = form.elements.doctorId;
-    if (sel) sel.addEventListener("change", () => {
-      const d = state.doctors.find((x) => x.id === sel.value);
-      for (const [f, k] of [["doctor", "name"], ["specialty", "specialty"], ["address", "address"], ["phone", "phone"]]) form.elements[f].value = d ? d[k] || "" : "";
-    });
+    // Médecin existant : on affiche ses coordonnées sans les redemander
+    const syncDoctor = (fill) => {
+      const d = sel && state.doctors.find((x) => x.id === sel.value);
+      $("#doctor-fields", form).hidden = !!d;
+      const sum = $("#doctor-summary", form);
+      sum.hidden = !d;
+      sum.innerHTML = d ? `<div class="card-title" dir="auto">🩺 ${esc(d.name)}</div>
+        ${d.specialty ? `<div class="muted" dir="auto">${esc(d.specialty)}</div>` : ""}
+        ${d.address ? `<div dir="auto">📍 ${esc(d.address)}</div>` : ""}
+        ${d.phone ? `<div dir="ltr" class="phone">📞 ${esc(d.phone)}</div>` : ""}
+        <p class="muted small">${esc(t("editInFolder"))}</p>` : "";
+      if (fill) for (const f of ["doctor", "specialty", "address", "phone"]) form.elements[f].value = "";
+    };
+    if (sel) { sel.addEventListener("change", () => syncDoctor(true)); syncDoctor(false); }
     const del = $("[data-del]", form);
     if (del) del.addEventListener("click", () => {
       if (!confirm(t("confirmDelete", { name: a.doctor }))) return;
@@ -463,18 +476,20 @@
     form.addEventListener("submit", (e) => {
       e.preventDefault();
       const fd = new FormData(form);
-      const doctor = String(fd.get("doctor") || "").trim();
-      if (!doctor) { alert(t("required", { field: t("doctor") })); return; }
+      let d = state.doctors.find((x) => x.id === fd.get("doctorId"));
       const data = {
         id: appt ? appt.id : uid(),
-        doctor, specialty: String(fd.get("specialty") || "").trim(),
-        address: String(fd.get("address") || "").trim(), phone: String(fd.get("phone") || "").trim(),
         datetime: `${fd.get("date")}T${fd.get("time")}`, notes: String(fd.get("notes") || "").trim()
       };
-      let d = state.doctors.find((x) => x.id === fd.get("doctorId"));
-      if (d && normName(d.name) !== normName(doctor)) d = null; // nom modifié : autre médecin
-      if (d) { for (const k of ["specialty", "address", "phone"]) if (data[k]) d[k] = data[k]; }
-      else d = findOrCreateDoctor(state, data);
+      if (d) {
+        Object.assign(data, { doctor: d.name, specialty: d.specialty || "", address: d.address || "", phone: d.phone || "" });
+      } else {
+        const doctor = String(fd.get("doctor") || "").trim();
+        if (!doctor) { alert(t("required", { field: t("doctor") })); return; }
+        Object.assign(data, { doctor, specialty: String(fd.get("specialty") || "").trim(),
+          address: String(fd.get("address") || "").trim(), phone: String(fd.get("phone") || "").trim() });
+        d = findOrCreateDoctor(state, data);
+      }
       data.doctorId = d.id;
       if (appt) state.appts = state.appts.map((x) => (x.id === appt.id ? data : x)); else state.appts.push(data);
       save(); closeModal(); render();
