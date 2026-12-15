@@ -13,8 +13,12 @@
     doctors: [],    // dossiers médecins
     taken: {},      // "YYYY-MM-DD|medId|HH:MM" -> ISO date de validation
     notified: {},   // clés de rappels déjà envoyés
-    settings: { lang: "fr" }
+    settings: { lang: browserLang() }
   });
+  function browserLang() {
+    const code = (navigator.language || "fr").slice(0, 2).toLowerCase();
+    return LANGS.some((l) => l.code === code) ? code : "fr";
+  }
 
   let state = load();
   function load() {
@@ -69,7 +73,10 @@
     for (const [k, v] of Object.entries(vars)) s = s.replace(`{${k}}`, v);
     return s;
   }
-  const locale = () => (state.settings.lang === "ar" ? "ar-MA" : "fr-CH");
+  const langInfo = () => LANGS.find((l) => l.code === state.settings.lang) || LANGS[0];
+  const locale = () => langInfo().locale;
+  // langue de lecture des boîtes et ordonnances (l'arabe utilise le français, langue des notices en Suisse)
+  const ocrLang = () => ({ en: "eng", it: "ita", de: "deu" }[state.settings.lang] || "fra");
   function fmtDate(dateStr, opts = { weekday: "long", day: "numeric", month: "long" }) {
     return parseYmd(dateStr).toLocaleDateString(locale(), opts);
   }
@@ -102,12 +109,23 @@
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
     $("#app-title").textContent = t("appTitle");
     document.title = t("appTitle");
-    $("#lang-toggle").textContent = t("otherLang");
+    $("#lang-toggle").textContent = "🌐 " + langInfo().label;
     document.querySelectorAll("[data-i18n]").forEach((el) => (el.textContent = t(el.dataset.i18n)));
   }
-  $("#lang-toggle").addEventListener("click", () => {
-    state.settings.lang = state.settings.lang === "fr" ? "ar" : "fr";
+  function setLang(code) {
+    if (!I18N[code]) return;
+    state.settings.lang = code;
     save(); applyLang(); render();
+  }
+  $("#lang-toggle").addEventListener("click", () => {
+    openModal(`
+      <div class="form">
+        <h2>🌐 ${esc(t("language"))}</h2>
+        <div class="lang-list">${LANGS.map((l) => `<button type="button" class="btn block ${l.code === state.settings.lang ? "primary" : ""}" data-lang="${l.code}" lang="${l.code}">${esc(l.label)}</button>`).join("")}</div>
+        <div class="actions"><button type="button" class="btn ghost" data-close>${esc(t("close"))}</button></div>
+      </div>`);
+    $("[data-close]", modal).addEventListener("click", closeModal);
+    modal.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => { closeModal(); setLang(b.dataset.lang); }));
   });
 
   // ---------- Navigation ----------
@@ -273,9 +291,8 @@
     return `
       <section class="card">
         <h2>${esc(t("language"))}</h2>
-        <div class="seg">
-          <button class="${state.settings.lang === "fr" ? "on" : ""}" data-act="lang" data-lang="fr">Français</button>
-          <button class="${state.settings.lang === "ar" ? "on" : ""}" data-act="lang" data-lang="ar">العربية</button>
+        <div class="seg lang-seg">
+          ${LANGS.map((l) => `<button class="${state.settings.lang === l.code ? "on" : ""}" data-act="lang" data-lang="${l.code}" lang="${l.code}">${esc(l.label)}</button>`).join("")}
         </div>
       </section>
       <section class="card">
@@ -321,7 +338,7 @@
       case "edit-med": openMedForm(state.meds.find((m) => m.id === el.dataset.id)); break;
       case "add-appt": openApptForm(null, el.dataset.doctor); break;
       case "edit-appt": openApptForm(state.appts.find((a) => a.id === el.dataset.id)); break;
-      case "lang": state.settings.lang = el.dataset.lang; save(); applyLang(); render(); break;
+      case "lang": setLang(el.dataset.lang); break;
       case "enable-notif":
         if (!("Notification" in window)) { alert(t("notifNeedInstall")); break; }
         await enableNotifications(); render(); break;
@@ -805,7 +822,7 @@
       if (!rxCache[doc.id]) await loadTesseract();
       if (!rxCache[doc.id]) for (const page of doc.pages) {
         const img = await downscale(page, 2000);
-        const { data } = await window.Tesseract.recognize(img, "fra");
+        const { data } = await window.Tesseract.recognize(img, ocrLang());
         lines = lines.concat(prescriptionLines(data));
       }
       if (!$("#rx-result")) return; // fenêtre fermée
@@ -820,10 +837,10 @@
         const name = text.replace(/\s*[-–:,].*$/, "").trim() || text;
         // horaires devinés : matin / midi / soir, ou « 2x par jour »
         let times = [];
-        if (/matin/i.test(text)) times.push("08:00");
-        if (/midi/i.test(text)) times.push("13:00");
-        if (/soir|coucher/i.test(text)) times.push("20:00");
-        const n = (text.match(/\b([123])\s?(x|fois)\b/i) || [])[1];
+        if (/matin|morgens|morning|mattin/i.test(text)) times.push("08:00");
+        if (/midi|mittags|noon|lunch|mezzogiorno|pranzo/i.test(text)) times.push("13:00");
+        if (/soir|coucher|abends|evening|night|bedtime|sera|nachts/i.test(text)) times.push("20:00");
+        const n = (text.match(/\b([123])\s?(x|fois|mal|volte|times)\b/i) || [])[1];
         if (!times.length && n) times = { 1: ["08:00"], 2: ["08:00", "20:00"], 3: ["08:00", "13:00", "20:00"] }[n];
         if (!times.length) times = ["08:00"];
         closeModal();
@@ -837,8 +854,8 @@
 
   // Sur une ordonnance, on garde les lignes qui ressemblent à un médicament
   function prescriptionLines(data) {
-    const skip = /(docteur|\bdr\.?\s|\bdre?\b|m[ée]decin|t[ée]l|fax|e-?mail|@|www|rue|avenue|chemin|route|case postale|\b\d{4}\b\s+[A-ZÀ-Ÿ][a-zà-ÿ]+$|ordonnance|patient|né[e]? le|date|signature|avs|gln|rcc|ean|page)/i;
-    const medLike = /(\d+\s?(mg|g|µg|mcg|ml|ui|%)|cp|comprim|g[ée]l|caps|sachet|sirop|gouttes|amp|inj|cr[èe]me|pommade|spray|patch|fois|matin|soir|midi|\bx\s?\d|\d\s?x\b|\b\d-\d-\d\b)/i;
+    const skip = /(docteur|\bdr\.?\s|\bdre?\b|m[ée]decin|t[ée]l|fax|e-?mail|@|www|rue|avenue|chemin|route|case postale|\b\d{4}\b\s+[A-ZÀ-Ÿ][a-zà-ÿ]+$|ordonnance|patient|né[e]? le|date|signature|avs|gln|rcc|ean|page|rezept|ricetta|prescription|arzt|medico|doctor|praxis|studio|strasse|via |geb\.|nato|signatur|firma)/i;
+    const medLike = /(\d+\s?(mg|g|µg|mcg|ml|ui|%)|cp|comprim|g[ée]l|caps|sachet|sirop|gouttes|amp|inj|cr[èe]me|pommade|spray|patch|fois|matin|soir|midi|tabl|tbl|kps|kapsel|tropfen|compress|gocce|bustin|tablet|drops|morgens|abends|mittags|mattin|sera|morning|evening|mal |volte|times|\bx\s?\d|\d\s?x\b|\b\d-\d-\d\b)/i;
     return (data.lines || [])
       .map((l) => ({ text: l.text.replace(/[|_~*«»"“”®™©]/g, " ").replace(/\s+/g, " ").trim(), conf: l.confidence || 0 }))
       .filter((l) => l.conf > 45 && l.text.length >= 4 && /[A-Za-zÀ-ÿ]{3,}/.test(l.text) && !skip.test(l.text))
@@ -878,7 +895,7 @@
       try {
         const img = await downscale(file, 1600);
         await loadTesseract();
-        const { data } = await window.Tesseract.recognize(img, "fra");
+        const { data } = await window.Tesseract.recognize(img, ocrLang());
         const candidates = extractNames(data);
         if (!candidates.length) { out.innerHTML = `<p class="warn">${esc(t("noText"))}</p>`; return; }
         out.innerHTML = `<p>${esc(t("pickName"))}</p><div class="chips">${candidates.map((c) => `<button type="button" class="chip" dir="ltr">${esc(c)}</button>`).join("")}</div>`;

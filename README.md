@@ -1,6 +1,6 @@
 # Mes soins
 
-Petite application web (PWA) pour suivre les médicaments et les rendez-vous médicaux. Français et arabe.
+Petite application web (PWA) pour suivre les médicaments et les rendez-vous médicaux. Français, arabe, anglais, italien et allemand.
 
 - Prises du jour (1 à 3 fois par jour par médicament), avec le bouton « Je l'ai pris ✓ » et le statut pris / pas encore pris / en retard.
 - Rappels 10 et 5 minutes avant chaque prise et chaque rendez-vous.

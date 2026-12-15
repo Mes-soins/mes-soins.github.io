@@ -22,13 +22,18 @@
   <script>
     // Les données arrivent dans la partie « # » de l'adresse : elle n'est jamais envoyée à internet.
     (function () {
-      var ar = /lang=ar/.test(location.search);
-      if (ar) {
-        document.documentElement.lang = "ar"; document.documentElement.dir = "rtl";
-        document.getElementById("title").textContent = "📆 إضافة إلى التقويم";
-        document.getElementById("help").textContent = "اضغطي على الزر، ثم «إضافة الكل».";
-        document.getElementById("open").textContent = "إضافة إلى التقويم";
-        document.getElementById("open2").textContent = "تجربة طريقة أخرى";
+      var T = {
+        ar: ["📆 إضافة إلى التقويم", "اضغطي على الزر، ثم «إضافة الكل».", "إضافة إلى التقويم", "تجربة طريقة أخرى", "لا توجد بيانات. عودي إلى التطبيق واضغطي على الزر مرة أخرى."],
+        en: ["📆 Add to Calendar", "Tap the button, then “Add All”.", "Add to Calendar", "Try another way", "No data. Go back to the app and tap the button again."],
+        it: ["📆 Aggiungi al Calendario", "Tocca il pulsante, poi «Aggiungi tutti».", "Aggiungi al Calendario", "Prova un altro modo", "Nessun dato. Torna nell'app e tocca di nuovo il pulsante."],
+        de: ["📆 Zum Kalender hinzufügen", "Tippen Sie auf die Schaltfläche, dann auf «Alle hinzufügen».", "Zum Kalender hinzufügen", "Andere Methode versuchen", "Keine Daten. Kehren Sie zur App zurück und tippen Sie erneut."]
+      };
+      var lang = (location.search.match(/lang=(\w+)/) || [])[1];
+      var tr = T[lang];
+      if (tr) {
+        document.documentElement.lang = lang;
+        if (lang === "ar") document.documentElement.dir = "rtl";
+        ["title", "help", "open", "open2", "err"].forEach(function (id, i) { document.getElementById(id).textContent = tr[i]; });
       }
       var b64 = location.hash.slice(1);
       if (!b64) { document.getElementById("err").hidden = false; return; }

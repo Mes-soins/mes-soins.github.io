@@ -207,3 +207,7 @@ details.past .appt { opacity: .7; }
 #rx-result { margin: 4px 0 12px; }
 .doctor-summary { border-inline-start: 6px solid var(--primary); }
 .doctor-summary > div { margin-bottom: 4px; }
+.lang-seg { flex-wrap: wrap; }
+.lang-seg button { flex: 1 1 30%; }
+.lang-list .btn { margin-bottom: 8px; font-size: 1.1rem; }
+.lang-btn { white-space: nowrap; }
