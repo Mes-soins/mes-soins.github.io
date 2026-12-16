@@ -170,40 +170,69 @@
   }
 
   // ---------- Lecture à voix haute ----------
+  const NOVELTY = /(albert|bad news|bahh|bells|boing|bubbles|cellos|wobble|zarvox|trinoids|whisper|jester|organ|superstar|good news|junior|ralph|fred|kathy|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)/i;
+  function voicesForLang() {
+    if (!("speechSynthesis" in window)) return [];
+    const lang = state.settings.lang;
+    return speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang) && !NOVELTY.test(v.name));
+  }
+  function voiceScore(v) {
+    const id = (v.name + " " + v.voiceURI).toLowerCase();
+    return (/premium/.test(id) ? 4 : 0) + (/enhanced|améliorée|amelioree|verbessert|migliorata|siri/.test(id) ? 3 : 0) +
+      (v.localService ? 1 : 0) + (v.lang.toLowerCase().replace("_", "-") === locale().toLowerCase() ? 1 : 0);
+  }
+  function bestVoice() {
+    const list = voicesForLang();
+    const chosen = state.settings.voices && state.settings.voices[state.settings.lang];
+    return list.find((v) => v.voiceURI === chosen) || list.sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+  }
+  if ("speechSynthesis" in window) {
+    speechSynthesis.getVoices();
+    speechSynthesis.addEventListener && speechSynthesis.addEventListener("voiceschanged", () => { if (tab === "settings" && !modal.open) render(); });
+  }
   function speak(text) {
     if (!("speechSynthesis" in window)) { alert(t("noSpeech")); return; }
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = locale();
-    u.rate = 0.9;
-    const voices = speechSynthesis.getVoices();
-    const v = voices.find((x) => x.lang.replace("_", "-").toLowerCase().startsWith(state.settings.lang));
+    const v = bestVoice();
     if (v) u.voice = v;
+    u.lang = v ? v.lang : locale();
+    u.rate = 0.92;
     speechSynthesis.speak(u);
   }
+  // Heure dite naturellement : « 10 heures 30 », « 10 Uhr 30 »…
+  function spokenTime(hhmm) {
+    const [h, m] = hhmm.split(":").map(Number);
+    switch (state.settings.lang) {
+      case "de": return m ? `${h} Uhr ${m}` : `${h} Uhr`;
+      case "it": return m ? `alle ${h} e ${m}` : `alle ${h}`;
+      case "en": return m ? `${h}:${pad(m)}` : `${h} o'clock`;
+      case "ar": return m ? `الساعة ${h} و${m} دقيقة` : `الساعة ${h}`;
+      default: return m ? `${h} heure${h > 1 ? "s" : ""} ${m}` : `${h} heure${h > 1 ? "s" : ""}`;
+    }
+  }
   function apptSpeech(a) {
-    return [fmtDateTime(new Date(a.datetime)).replace(" · ", ", "), a.doctor, a.specialty, a.address].filter(Boolean).join(", ") + ".";
+    const d = a.datetime.slice(0, 10);
+    const label = dayLabel(d);
+    return t("apptSay", { doctor: a.doctor, date: label || fmtDate(d), time: spokenTime(a.datetime.slice(11, 16)) });
   }
   function daySpeech() {
     const now = new Date();
     const list = intakesFor(viewDate);
-    const parts = [(dayLabel(viewDate) ? dayLabel(viewDate) + ", " : "") + fmtDate(viewDate) + "."];
+    const parts = [(dayLabel(viewDate) || fmtDate(viewDate)) + "."];
     if (!list.length) parts.push(t("noIntakes"));
-    else {
-      parts.push(t("progress", { done: list.filter((i) => i.takenAt).length, total: list.length }) + ".");
-      for (const i of list) {
-        const status = i.takenAt ? t("taken") : atTime(i.dateStr, i.time) < now ? t("late") : t("notTaken");
-        parts.push(`${i.time}, ${i.med.name}${i.med.dose ? ", " + i.med.dose : ""}: ${status}.`);
-      }
+    for (const i of list) {
+      const status = i.takenAt ? t("taken") : atTime(i.dateStr, i.time) < now ? t("late") : t("notTaken");
+      parts.push(t("medSay", { time: spokenTime(i.time), name: i.med.name, status: status.toLowerCase() }));
     }
     const next = state.appts.filter((a) => new Date(a.datetime) >= now).sort((a, b) => a.datetime.localeCompare(b.datetime))[0];
-    if (next) parts.push(t("nextAppt") + ": " + apptSpeech(next));
+    if (next) parts.push(t("nextAppt") + " : " + apptSpeech(next));
     return parts.join(" ");
   }
   function apptsSpeech() {
     const up = state.appts.filter((a) => new Date(a.datetime) >= new Date()).sort((a, b) => a.datetime.localeCompare(b.datetime));
     if (!up.length) return t("noAppts");
-    return t("upcoming") + ". " + up.map(apptSpeech).join(" ");
+    return up.map(apptSpeech).join(" ");
   }
   const listenBtn = (act, key) => `<div class="listen-row"><button class="btn listen" data-act="${act}">${esc(t(key))}</button><button class="btn listen-stop" data-act="speak-stop" aria-label="${esc(t("stopSpeak"))}">⏹</button></div>`;
 
@@ -351,6 +380,15 @@
         <p class="muted small">${esc(t("a11yVoiceOver"))}</p>
       </section>
       <section class="card">
+        <h2>🔊 ${esc(t("voiceLabel"))}</h2>
+        ${voicesForLang().length ? `<label class="field"><select data-act="voice">
+          <option value="">${esc(t("voiceAuto"))}${bestVoice() ? " (" + esc(bestVoice().name) + ")" : ""}</option>
+          ${voicesForLang().sort((x, y) => voiceScore(y) - voiceScore(x)).map((v) => `<option value="${esc(v.voiceURI)}" ${state.settings.voices && state.settings.voices[state.settings.lang] === v.voiceURI ? "selected" : ""}>${esc(v.name)}</option>`).join("")}
+        </select></label>` : ""}
+        <button class="btn block" data-act="voice-test">${esc(t("voiceTest"))}</button>
+        <p class="muted small">${esc(t("voiceHelp"))}</p>
+      </section>
+      <section class="card">
         <h2>🔔 ${esc(t("notifications"))}</h2>
         <p>${esc(t("notifExplain"))}</p>
         ${notifHtml}
@@ -382,6 +420,7 @@
     switch (act) {
       case "speak-day": speak(daySpeech()); break;
       case "speak-appts": speak(apptsSpeech()); break;
+      case "voice-test": speak(t("voiceSample")); break;
       case "speak-stop": if ("speechSynthesis" in window) speechSynthesis.cancel(); break;
       case "big-text": state.settings.bigText = !state.settings.bigText; save(); applyLang(); render(); break;
       case "day": viewDate = addDays(viewDate, Number(el.dataset.n)); render(); break;
@@ -411,6 +450,10 @@
     if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") { e.preventDefault(); e.target.click(); }
   });
   $("#view").addEventListener("change", (e) => {
+    if (e.target.dataset.act === "voice") {
+      state.settings.voices = Object.assign({}, state.settings.voices, { [state.settings.lang]: e.target.value });
+      save(); speak(t("voiceSample")); return;
+    }
     if (e.target.dataset.act === "import-data" && e.target.files[0]) importData(e.target.files[0]);
   });
 
