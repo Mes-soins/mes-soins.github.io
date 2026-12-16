@@ -1,7 +1,7 @@
 /* Service worker : fonctionnement hors ligne + affichage des notifications.
    L'app garde toujours sa dernière version qui marche : si le site en ligne
    répond par une erreur (page introuvable, panne), la copie du téléphone est utilisée. */
-const CACHE = "mes-soins-v7";
+const CACHE = "mes-soins-v8";
 const CDN_CACHE = "mes-soins-cdn-v1"; // module de lecture de texte (scan)
 const SHELL = ["./", "index.html", "styles.css", "i18n.js", "app.js", "calendrier.html", "manifest.webmanifest", "icons/icon-192.png", "icons/icon-512.png", "icons/apple-touch-icon.png"];
 

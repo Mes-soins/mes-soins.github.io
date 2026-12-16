@@ -13,7 +13,7 @@
     doctors: [],    // dossiers médecins
     taken: {},      // "YYYY-MM-DD|medId|HH:MM" -> ISO date de validation
     notified: {},   // clés de rappels déjà envoyés
-    settings: { lang: browserLang() }
+    settings: { lang: browserLang(), bigText: false }
   });
   function browserLang() {
     const code = (navigator.language || "fr").slice(0, 2).toLowerCase();
@@ -107,6 +107,7 @@
     const lang = state.settings.lang;
     document.documentElement.lang = lang;
     document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+    document.documentElement.classList.toggle("big", !!state.settings.bigText);
     $("#app-title").textContent = t("appTitle");
     document.title = t("appTitle");
     $("#lang-toggle").textContent = "🌐 " + langInfo().label;
@@ -156,7 +157,55 @@
     else if (tab === "appts") v.innerHTML = renderAppts();
     else if (tab === "docs") { v.innerHTML = currentDoctorId ? renderDoctor(currentDoctorId) : renderDoctors(); if (currentDoctorId) fillThumbs(currentDoctorId); }
     else v.innerHTML = renderSettings();
+    makeAccessible(v);
   }
+
+  // VoiceOver : les cartes cliquables sont annoncées comme des boutons
+  function makeAccessible(root) {
+    root.querySelectorAll("[data-act]").forEach((el) => {
+      if (/^(BUTTON|A|INPUT|SELECT|TEXTAREA|LABEL)$/.test(el.tagName)) return;
+      el.setAttribute("role", "button");
+      el.setAttribute("tabindex", "0");
+    });
+  }
+
+  // ---------- Lecture à voix haute ----------
+  function speak(text) {
+    if (!("speechSynthesis" in window)) { alert(t("noSpeech")); return; }
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = locale();
+    u.rate = 0.9;
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find((x) => x.lang.replace("_", "-").toLowerCase().startsWith(state.settings.lang));
+    if (v) u.voice = v;
+    speechSynthesis.speak(u);
+  }
+  function apptSpeech(a) {
+    return [fmtDateTime(new Date(a.datetime)).replace(" · ", ", "), a.doctor, a.specialty, a.address].filter(Boolean).join(", ") + ".";
+  }
+  function daySpeech() {
+    const now = new Date();
+    const list = intakesFor(viewDate);
+    const parts = [(dayLabel(viewDate) ? dayLabel(viewDate) + ", " : "") + fmtDate(viewDate) + "."];
+    if (!list.length) parts.push(t("noIntakes"));
+    else {
+      parts.push(t("progress", { done: list.filter((i) => i.takenAt).length, total: list.length }) + ".");
+      for (const i of list) {
+        const status = i.takenAt ? t("taken") : atTime(i.dateStr, i.time) < now ? t("late") : t("notTaken");
+        parts.push(`${i.time}, ${i.med.name}${i.med.dose ? ", " + i.med.dose : ""}: ${status}.`);
+      }
+    }
+    const next = state.appts.filter((a) => new Date(a.datetime) >= now).sort((a, b) => a.datetime.localeCompare(b.datetime))[0];
+    if (next) parts.push(t("nextAppt") + ": " + apptSpeech(next));
+    return parts.join(" ");
+  }
+  function apptsSpeech() {
+    const up = state.appts.filter((a) => new Date(a.datetime) >= new Date()).sort((a, b) => a.datetime.localeCompare(b.datetime));
+    if (!up.length) return t("noAppts");
+    return t("upcoming") + ". " + up.map(apptSpeech).join(" ");
+  }
+  const listenBtn = (act, key) => `<div class="listen-row"><button class="btn listen" data-act="${act}">${esc(t(key))}</button><button class="btn listen-stop" data-act="speak-stop" aria-label="${esc(t("stopSpeak"))}">⏹</button></div>`;
 
   // ---------- Vue Aujourd'hui ----------
   function dayLabel(dateStr) {
@@ -177,7 +226,7 @@
         <button class="icon-btn" data-act="day" data-n="-1" aria-label="${esc(t("prevDay"))}">‹</button>
         <div class="daytitle"><strong>${esc(label || fmtDate(viewDate))}</strong>${label ? `<small>${esc(fmtDate(viewDate))}</small>` : ""}</div>
         <button class="icon-btn" data-act="day" data-n="1" aria-label="${esc(t("nextDay"))}">›</button>
-      </div>`;
+      </div>` + listenBtn("speak-day", "listenDay");
 
     // Rendez-vous du jour / prochain
     const upcoming = state.appts
@@ -212,8 +261,8 @@
             <div class="status">${esc(status)}</div>
           </div>
           ${i.takenAt
-            ? `<button class="btn small ghost" data-act="untake" data-key="${esc(i.key)}">${esc(t("undo"))}</button>`
-            : `<button class="btn take" data-act="take" data-key="${esc(i.key)}">${esc(t("markTaken"))}</button>`}
+            ? `<button class="btn small ghost" data-act="untake" data-key="${esc(i.key)}" aria-label="${esc(t("undo") + " : " + i.med.name + ", " + i.time)}">${esc(t("undo"))}</button>`
+            : `<button class="btn take" data-act="take" data-key="${esc(i.key)}" aria-label="${esc(t("markTaken") + " : " + i.med.name + ", " + i.time)}">${esc(t("markTaken"))}</button>`}
         </article>`;
     }).join("");
     return html;
@@ -256,7 +305,7 @@
 
   // ---------- Vue Rendez-vous ----------
   function renderAppts() {
-    let html = `<button class="btn primary block" data-act="add-appt">＋ ${esc(t("addAppt"))}</button>`;
+    let html = `<button class="btn primary block" data-act="add-appt">＋ ${esc(t("addAppt"))}</button>` + listenBtn("speak-appts", "listenAppts");
     if (!state.appts.length) return html + `<p class="empty">${esc(t("noAppts"))}</p>`;
     const now = new Date();
     const sorted = state.appts.slice().sort((a, b) => a.datetime.localeCompare(b.datetime));
@@ -296,6 +345,12 @@
         </div>
       </section>
       <section class="card">
+        <h2>👁️ ${esc(t("a11yTitle"))}</h2>
+        <p>${esc(t("a11yExplain"))}</p>
+        <button class="btn block ${state.settings.bigText ? "primary" : ""}" data-act="big-text" role="switch" aria-checked="${state.settings.bigText ? "true" : "false"}">${state.settings.bigText ? "✓ " : ""}${esc(t("a11yToggle"))}</button>
+        <p class="muted small">${esc(t("a11yVoiceOver"))}</p>
+      </section>
+      <section class="card">
         <h2>🔔 ${esc(t("notifications"))}</h2>
         <p>${esc(t("notifExplain"))}</p>
         ${notifHtml}
@@ -325,6 +380,10 @@
     if (!el) return;
     const act = el.dataset.act;
     switch (act) {
+      case "speak-day": speak(daySpeech()); break;
+      case "speak-appts": speak(apptsSpeech()); break;
+      case "speak-stop": if ("speechSynthesis" in window) speechSynthesis.cancel(); break;
+      case "big-text": state.settings.bigText = !state.settings.bigText; save(); applyLang(); render(); break;
       case "day": viewDate = addDays(viewDate, Number(el.dataset.n)); render(); break;
       case "take": state.taken[el.dataset.key] = new Date().toISOString(); save(); render(); break;
       case "untake": delete state.taken[el.dataset.key]; save(); render(); break;
@@ -347,6 +406,9 @@
       case "ics-appts": exportIcs("appts"); break;
       case "export-data": exportData(); break;
     }
+  });
+  $("#view").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.getAttribute("role") === "button") { e.preventDefault(); e.target.click(); }
   });
   $("#view").addEventListener("change", (e) => {
     if (e.target.dataset.act === "import-data" && e.target.files[0]) importData(e.target.files[0]);
@@ -956,6 +1018,7 @@
 
   async function notify(title, body, tag) {
     showBanner(`🔔 ${title} — ${body}`);
+    if (state.settings.bigText && tag !== "test-silent") speak(`${title}. ${body}`);
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
     if (!("Notification" in window) || Notification.permission !== "granted") return;
     const opts = { body, tag, icon: "icons/icon-192.png", badge: "icons/icon-192.png", renotify: true };

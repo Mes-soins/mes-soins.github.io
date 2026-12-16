@@ -211,3 +211,25 @@ details.past .appt { opacity: .7; }
 .lang-seg button { flex: 1 1 30%; }
 .lang-list .btn { margin-bottom: 8px; font-size: 1.1rem; }
 .lang-btn { white-space: nowrap; }
+
+/* Lecture à voix haute */
+.listen-row { display: flex; gap: 8px; margin: 4px 0 8px; }
+.listen-row .listen { flex: 1; color: var(--primary); border-color: var(--primary); }
+.listen-row .listen-stop { min-width: 56px; }
+
+/* Mode grande lisibilité */
+html.big { font-size: 24px; }
+html.big :root, html.big { --muted: #33403e; --border: #8fa3a0; }
+html.big body { line-height: 1.45; }
+html.big .btn { border-width: 2px; min-height: 60px; }
+html.big .intake { border-width: 3px; }
+html.big .intake-time { font-size: 1.5rem; }
+html.big .tab { font-size: .52rem; }
+html.big .tab .ico { font-size: 1.7rem; filter: none; }
+html.big .status { font-size: 1rem; }
+html.big .muted, html.big .small-info { color: var(--muted); }
+html.big .card, html.big .thumb { border-width: 2px; }
+@media (prefers-color-scheme: dark) {
+  html.big, html.big :root { --muted: #d0dbd9; --border: #6d8582; }
+}
+:focus-visible { outline: 3px solid #f5a524; outline-offset: 2px; }
