@@ -8,6 +8,7 @@ const I18N = {
     tabAppts: "Rendez-vous",
     tabSettings: "Réglages",
     tabDocs: "Dossiers",
+    phoneHint: "Tapez ou dictez avec le micro 🎤",
     apptSay: "{doctor}, {date}, à {time}.",
     medSay: "À {time}, {name} : {status}.",
     voiceLabel: "Voix de lecture",
@@ -171,6 +172,7 @@ const I18N = {
     tabAppts: "المواعيد",
     tabSettings: "الإعدادات",
     tabDocs: "الملفات",
+    phoneHint: "اكتبي أو أملي بالميكروفون 🎤",
     apptSay: "{doctor}، {date}، {time}.",
     medSay: "{time}، {name}: {status}.",
     voiceLabel: "صوت القراءة",
@@ -330,6 +332,7 @@ const I18N = {
 
 I18N.en = {
   appTitle: "My care",
+  phoneHint: "Type or dictate with the 🎤 mic",
   apptSay: "{doctor}, {date}, at {time}.",
   medSay: "At {time}, {name}: {status}.",
   voiceLabel: "Reading voice",
@@ -410,6 +413,7 @@ I18N.en = {
 
 I18N.it = {
   appTitle: "Le mie cure",
+  phoneHint: "Scrivi o detta con il microfono 🎤",
   apptSay: "{doctor}, {date}, {time}.",
   medSay: "{time}, {name}: {status}.",
   voiceLabel: "Voce di lettura",
@@ -490,6 +494,7 @@ I18N.it = {
 
 I18N.de = {
   appTitle: "Meine Pflege",
+  phoneHint: "Tippen oder mit dem Mikrofon 🎤 diktieren",
   apptSay: "{doctor}, {date}, um {time}.",
   medSay: "Um {time}, {name}: {status}.",
   voiceLabel: "Vorlesestimme",

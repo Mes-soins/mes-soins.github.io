@@ -559,7 +559,7 @@
           <label class="field"><span>${esc(t("doctor"))}</span><input name="doctor" value="${esc(a.doctor)}"></label>
           <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(a.specialty)}"></label>
           <label class="field"><span>${esc(t("address"))}</span><textarea name="address" rows="2">${esc(a.address)}</textarea></label>
-          <label class="field"><span>${esc(t("phone"))}</span><input type="tel" name="phone" value="${esc(a.phone)}" dir="ltr"></label>
+          <label class="field"><span>${esc(t("phone"))}</span><input type="text" name="phone" value="${esc(a.phone)}" dir="ltr" autocomplete="tel" placeholder="${esc(t("phoneHint"))}"></label>
         </div>
         <div class="grid2">
           <label class="field"><span>${esc(t("date"))}</span><input type="date" name="date" value="${esc(a.datetime.slice(0, 10))}" required></label>
@@ -609,7 +609,7 @@
         const doctor = String(fd.get("doctor") || "").trim();
         if (!doctor) { alert(t("required", { field: t("doctor") })); return; }
         Object.assign(data, { doctor, specialty: String(fd.get("specialty") || "").trim(),
-          address: String(fd.get("address") || "").trim(), phone: String(fd.get("phone") || "").trim() });
+          address: String(fd.get("address") || "").trim(), phone: normPhone(fd.get("phone")) });
         d = findOrCreateDoctor(state, data);
       }
       data.doctorId = d.id;
@@ -792,6 +792,12 @@
     }
   }
 
+  // Numéro dicté : « plus 41 22… » → « +41 22… »
+  function normPhone(v) {
+    const raw = String(v || "").trim();
+    const clean = raw.replace(/^(plus|più|\+)\s*/i, "+").replace(/\(0\)/g, "").replace(/[^\d+ ]/g, " ").replace(/\s+/g, " ").trim();
+    return (clean.match(/\d/g) || []).length >= 6 ? clean : raw;
+  }
   function openDoctorForm(doc) {
     const d = doc || { name: "", specialty: "", address: "", phone: "", notes: "" };
     openModal(`
@@ -800,7 +806,7 @@
         <label class="field"><span>${esc(t("doctor"))}</span><input name="name" value="${esc(d.name)}" required></label>
         <label class="field"><span>${esc(t("specialty"))}</span><input name="specialty" value="${esc(d.specialty)}"></label>
         <label class="field"><span>${esc(t("address"))}</span><textarea name="address" rows="2">${esc(d.address)}</textarea></label>
-        <label class="field"><span>${esc(t("phone"))}</span><input type="tel" name="phone" value="${esc(d.phone)}" dir="ltr"></label>
+        <label class="field"><span>${esc(t("phone"))}</span><input type="text" name="phone" value="${esc(d.phone)}" dir="ltr" autocomplete="tel" placeholder="${esc(t("phoneHint"))}"></label>
         <label class="field"><span>${esc(t("notes"))}</span><textarea name="notes" rows="2">${esc(d.notes)}</textarea></label>
         <div class="actions">
           ${doc ? `<button type="button" class="btn danger" data-del>${esc(t("delete"))}</button>` : ""}
@@ -827,6 +833,7 @@
       if (!name) { alert(t("required", { field: t("doctor") })); return; }
       const data = { id: doc ? doc.id : uid(), name };
       for (const k of ["specialty", "address", "phone", "notes"]) data[k] = String(fd.get(k) || "").trim();
+      data.phone = normPhone(data.phone);
       if (doc) {
         state.doctors = state.doctors.map((x) => (x.id === doc.id ? data : x));
         // garde les rendez-vous à jour
