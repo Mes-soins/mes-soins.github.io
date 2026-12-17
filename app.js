@@ -191,8 +191,30 @@
     speechSynthesis.addEventListener && speechSynthesis.addEventListener("voiceschanged", () => { if (tab === "settings" && !modal.open) render(); });
   }
   // Sur iPhone, une voix listée mais non utilisable reste muette : on réessaie alors avec la voix par défaut
+  // Sur iPhone, la voix suit le bouton silencieux et ne sort que dans les écouteurs.
+  // En jouant un court son muet au moment du toucher, l'iPhone passe en mode « lecture »
+  // et la voix sort aussi par le haut-parleur.
+  let silentAudio = null;
+  function silentWavUrl() {
+    const rate = 8000, n = rate / 2, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const str = (o, x) => { for (let i = 0; i < x.length; i++) v.setUint8(o + i, x.charCodeAt(i)); };
+    str(0, "RIFF"); v.setUint32(4, 36 + n * 2, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true);
+    v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true);
+    v.setUint16(32, 2, true); v.setUint16(34, 16, true); str(36, "data"); v.setUint32(40, n * 2, true);
+    return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+  }
+  function unlockSpeaker() {
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (e) { /* ancien iOS */ }
+    try {
+      if (!silentAudio) { silentAudio = new Audio(silentWavUrl()); silentAudio.setAttribute("playsinline", ""); }
+      silentAudio.currentTime = 0;
+      const pr = silentAudio.play();
+      if (pr && pr.catch) pr.catch(() => {});
+    } catch (e) { /* rien */ }
+  }
   function speak(text, noVoice) {
     if (!("speechSynthesis" in window)) { alert(t("noSpeech")); return; }
+    if (!noVoice) unlockSpeaker();
     if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
     const v = noVoice ? null : bestVoice();
