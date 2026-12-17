@@ -8,6 +8,7 @@ const I18N = {
     tabAppts: "Rendez-vous",
     tabSettings: "Réglages",
     tabDocs: "Dossiers",
+    noApptsWeek: "Aucun rendez-vous cette semaine.",
     phoneHint: "Tapez ou dictez avec le micro 🎤",
     apptSay: "{doctor}, {date}, à {time}.",
     medSay: "À {time}, {name} : {status}.",
@@ -172,6 +173,7 @@ const I18N = {
     tabAppts: "المواعيد",
     tabSettings: "الإعدادات",
     tabDocs: "الملفات",
+    noApptsWeek: "لا توجد مواعيد هذا الأسبوع.",
     phoneHint: "اكتبي أو أملي بالميكروفون 🎤",
     apptSay: "{doctor}، {date}، {time}.",
     medSay: "{time}، {name}: {status}.",
@@ -332,6 +334,7 @@ const I18N = {
 
 I18N.en = {
   appTitle: "My care",
+  noApptsWeek: "No appointments this week.",
   phoneHint: "Type or dictate with the 🎤 mic",
   apptSay: "{doctor}, {date}, at {time}.",
   medSay: "At {time}, {name}: {status}.",
@@ -413,6 +416,7 @@ I18N.en = {
 
 I18N.it = {
   appTitle: "Le mie cure",
+  noApptsWeek: "Nessun appuntamento questa settimana.",
   phoneHint: "Scrivi o detta con il microfono 🎤",
   apptSay: "{doctor}, {date}, {time}.",
   medSay: "{time}, {name}: {status}.",
@@ -494,6 +498,7 @@ I18N.it = {
 
 I18N.de = {
   appTitle: "Meine Pflege",
+  noApptsWeek: "Diese Woche keine Termine.",
   phoneHint: "Tippen oder mit dem Mikrofon 🎤 diktieren",
   apptSay: "{doctor}, {date}, um {time}.",
   medSay: "Um {time}, {name}: {status}.",

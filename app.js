@@ -174,11 +174,11 @@
   function voicesForLang() {
     if (!("speechSynthesis" in window)) return [];
     const lang = state.settings.lang;
-    return speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang) && !NOVELTY.test(v.name));
+    return speechSynthesis.getVoices().filter((v) => v.lang.replace("_", "-").toLowerCase().startsWith(lang) && !NOVELTY.test(v.name) && !/siri/i.test(v.name + v.voiceURI));
   }
   function voiceScore(v) {
     const id = (v.name + " " + v.voiceURI).toLowerCase();
-    return (/premium/.test(id) ? 4 : 0) + (/enhanced|améliorée|amelioree|verbessert|migliorata|siri/.test(id) ? 3 : 0) +
+    return (/premium/.test(id) ? 4 : 0) + (/enhanced|améliorée|amelioree|verbessert|migliorata/.test(id) ? 3 : 0) +
       (v.localService ? 1 : 0) + (v.lang.toLowerCase().replace("_", "-") === locale().toLowerCase() ? 1 : 0);
   }
   function bestVoice() {
@@ -190,15 +190,20 @@
     speechSynthesis.getVoices();
     speechSynthesis.addEventListener && speechSynthesis.addEventListener("voiceschanged", () => { if (tab === "settings" && !modal.open) render(); });
   }
-  function speak(text) {
+  // Sur iPhone, une voix listée mais non utilisable reste muette : on réessaie alors avec la voix par défaut
+  function speak(text, noVoice) {
     if (!("speechSynthesis" in window)) { alert(t("noSpeech")); return; }
-    speechSynthesis.cancel();
+    if (speechSynthesis.speaking || speechSynthesis.pending) speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    const v = bestVoice();
+    const v = noVoice ? null : bestVoice();
     if (v) u.voice = v;
     u.lang = v ? v.lang : locale();
     u.rate = 0.92;
-    speechSynthesis.speak(u);
+    let started = false;
+    u.onstart = () => { started = true; };
+    u.onerror = () => { if (!started && v) speak(text, true); };
+    setTimeout(() => speechSynthesis.speak(u), 60);
+    if (v) setTimeout(() => { if (!started && !speechSynthesis.speaking) speak(text, true); }, 1800);
   }
   // Heure dite naturellement : « 10 heures 30 », « 10 Uhr 30 »…
   function spokenTime(hhmm) {
@@ -225,13 +230,19 @@
       const status = i.takenAt ? t("taken") : atTime(i.dateStr, i.time) < now ? t("late") : t("notTaken");
       parts.push(t("medSay", { time: spokenTime(i.time), name: i.med.name, status: status.toLowerCase() }));
     }
-    const next = state.appts.filter((a) => new Date(a.datetime) >= now).sort((a, b) => a.datetime.localeCompare(b.datetime))[0];
+    const next = apptsThisWeek()[0];
     if (next) parts.push(t("nextAppt") + " : " + apptSpeech(next));
     return parts.join(" ");
   }
+  // Rendez-vous des 7 prochains jours seulement
+  function apptsThisWeek() {
+    const now = new Date(), limit = new Date(now.getTime() + 7 * 24 * 3600 * 1000);
+    return state.appts.filter((a) => { const d = new Date(a.datetime); return d >= now && d <= limit; })
+      .sort((a, b) => a.datetime.localeCompare(b.datetime));
+  }
   function apptsSpeech() {
-    const up = state.appts.filter((a) => new Date(a.datetime) >= new Date()).sort((a, b) => a.datetime.localeCompare(b.datetime));
-    if (!up.length) return t("noAppts");
+    const up = apptsThisWeek();
+    if (!up.length) return t("noApptsWeek");
     return up.map(apptSpeech).join(" ");
   }
   const listenBtn = (act, key) => `<div class="listen-row"><button class="btn listen" data-act="${act}">${esc(t(key))}</button><button class="btn listen-stop" data-act="speak-stop" aria-label="${esc(t("stopSpeak"))}">⏹</button></div>`;
